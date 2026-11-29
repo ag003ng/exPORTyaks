@@ -1,0 +1,241 @@
+package httpx
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"golang.org/x/time/rate"
+
+	"github.com/KimoonTheCreator/exportyaks-core/internal/authapi"
+)
+
+// Middleware membungkus handler HTTP.
+type Middleware func(http.Handler) http.Handler
+
+// Chain memasang mw dengan urutan yang sama seperti penulisannya: mw[0] paling luar.
+func Chain(h http.Handler, mws ...Middleware) http.Handler {
+	for i := len(mws) - 1; i >= 0; i-- {
+		h = mws[i](h)
+	}
+	return h
+}
+
+type reqIDKey struct{}
+
+// reqInfo menampung identitas yang diisi lapisan autentikasi untuk log akses.
+// Hanya ID klien dan cuplikan hash sub yang disimpan, tidak ada rahasia.
+type reqInfo struct {
+	ClientID string
+	SubHash  string
+}
+
+type reqInfoKey struct{}
+
+// NoteIdentity mencatat ID klien dan hash sub ke log akses permintaan ini.
+func NoteIdentity(ctx context.Context, clientID, sub string) {
+	info, ok := ctx.Value(reqInfoKey{}).(*reqInfo)
+	if !ok {
+		return
+	}
+	info.ClientID = clientID
+	if sub != "" {
+		sum := sha256.Sum256([]byte(sub))
+		info.SubHash = hex.EncodeToString(sum[:])[:8]
+	}
+}
+
+// Recover mengubah panik menjadi 500 agar satu permintaan tidak menjatuhkan proses.
+func Recover() Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if rec := recover(); rec != nil {
+					slog.Error("panik", "panic", fmt.Sprint(rec), "path", r.URL.Path)
+					Write(w, fmt.Errorf("panik: %v", rec))
+				}
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequestID menerima X-Request-ID yang valid atau membuat yang baru.
+func RequestID() Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id := r.Header.Get("X-Request-ID")
+			if _, err := uuid.Parse(id); err != nil {
+				id = uuid.NewString()
+			}
+			w.Header().Set("X-Request-ID", id)
+			ctx := context.WithValue(r.Context(), reqIDKey{}, id)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusWriter) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+// AccessLog mencatat satu baris JSON per permintaan.
+func AccessLog() Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			info := &reqInfo{}
+			ctx := context.WithValue(r.Context(), reqInfoKey{}, info)
+			sw := &statusWriter{ResponseWriter: w}
+			next.ServeHTTP(sw, r.WithContext(ctx))
+			id, _ := ctx.Value(reqIDKey{}).(string)
+			slog.Info("permintaan",
+				"request_id", id,
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", sw.status,
+				"duration_ms", time.Since(start).Milliseconds(),
+				"client_id", info.ClientID,
+				"user_sub_hash", info.SubHash,
+			)
+		})
+	}
+}
+
+// ClientIP mengambil alamat klien. Header penerusan hanya dipercaya bila
+// koneksi datang dari proxy tepercaya.
+func ClientIP(r *http.Request, trusted []*net.IPNet) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	if ip != nil && containsIP(trusted, ip) {
+		if v := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); net.ParseIP(v) != nil {
+			return v
+		}
+		if v := r.Header.Get("X-Forwarded-For"); v != "" {
+			first := strings.TrimSpace(strings.Split(v, ",")[0])
+			if net.ParseIP(first) != nil {
+				return first
+			}
+		}
+	}
+	return host
+}
+
+func containsIP(nets []*net.IPNet, ip net.IP) bool {
+	for _, n := range nets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// ParseCIDRs mengubah daftar CIDR menjadi jaringan yang siap dicocokkan.
+func ParseCIDRs(list []string) ([]*net.IPNet, error) {
+	out := make([]*net.IPNet, 0, len(list))
+	for _, c := range list {
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXY_CIDRS tidak valid: %q", c)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// RateLimit menerapkan batas per API key, per pengguna, atau per IP bagi
+// permintaan tanpa kredensial. Harus dipasang setelah lapisan identifikasi.
+func RateLimit(trusted []*net.IPNet, public, byKey, byUser *Limiter) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p := authapi.FromContext(r.Context())
+			allowed := p.ClientID == "" || byKey.Allow("k:"+p.ClientID)
+			if p.UserSub != "" && !byUser.Allow("u:"+p.UserSub) {
+				allowed = false
+			}
+			if p.ClientID == "" && p.UserSub == "" && !public.Allow("ip:"+ClientIP(r, trusted)) {
+				allowed = false
+			}
+			if !allowed {
+				w.Header().Set("Retry-After", "60")
+				Write(w, RateLimited())
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// Limiter menyimpan satu pembatas laju per kunci. Entri yang lama tidak dipakai
+// dibersihkan secara berkala tanpa goroutine tambahan.
+type Limiter struct {
+	mu    sync.Mutex
+	lim   rate.Limit
+	burst int
+	m     map[string]*limEntry
+	calls int
+}
+
+type limEntry struct {
+	l    *rate.Limiter
+	seen time.Time
+}
+
+// NewLimiter mengizinkan perWindow permintaan dalam satu window per kunci.
+func NewLimiter(perWindow int, window time.Duration) *Limiter {
+	burst := perWindow / 4
+	if burst < 5 {
+		burst = 5
+	}
+	return &Limiter{
+		lim:   rate.Limit(float64(perWindow) / window.Seconds()),
+		burst: burst,
+		m:     map[string]*limEntry{},
+	}
+}
+
+// Allow melaporkan apakah kunci masih punya jatah.
+func (l *Limiter) Allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	l.calls++
+	if l.calls%1024 == 0 {
+		for k, e := range l.m {
+			if now.Sub(e.seen) > 10*time.Minute {
+				delete(l.m, k)
+			}
+		}
+	}
+	e, ok := l.m[key]
+	if !ok {
+		e = &limEntry{l: rate.NewLimiter(l.lim, l.burst)}
+		l.m[key] = e
+	}
+	e.seen = now
+	return e.l.Allow()
+}
