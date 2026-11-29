@@ -1,0 +1,330 @@
+openapi: 3.0.3
+info:
+  title: exPORTyaks Tourism Core
+  version: 1.0.0
+  description: |
+    Layanan inti destinasi wisata. Akses baca destinasi, cerita, dan kategori
+    bersifat publik atau memakai API key yang bisa didaftarkan mandiri lewat
+    POST /clients. Ulasan dan data akun bersifat internal layanan ini.
+servers:
+  - url: https://exportyaks-groupx.hayoyoo.online/api/v1
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [invalid_request, unauthorized, forbidden, not_found, conflict, unprocessable, rate_limited, internal, upstream_unavailable]
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+    Destination:
+      type: object
+      required: [id, name, lat, lon]
+      properties:
+        id: { type: string, example: dst_borobudur }
+        name: { type: string }
+        lat: { type: number, format: double, example: -7.6079 }
+        lon: { type: number, format: double, example: 110.2038 }
+        category: { type: string }
+        region: { type: string }
+        summary: { type: string }
+        description: { type: string }
+        image_url: { type: string, nullable: true }
+        opening_hours: { type: string, nullable: true }
+        ticket_info: { type: string, nullable: true }
+        updated_at: { type: string, format: date-time }
+    Review:
+      type: object
+      properties:
+        id: { type: string }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        body: { type: string, maxLength: 1000 }
+        author_name: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        mine: { type: boolean }
+paths:
+  /health:
+    get:
+      summary: Status layanan
+      operationId: getHealth
+      security: [{}]
+      responses:
+        '200': { description: Layanan siap }
+        '503': { description: Basis data belum siap, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /clients:
+    post:
+      summary: Daftar API key mandiri
+      operationId: createClient
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, contact]
+              properties:
+                name: { type: string, maxLength: 100 }
+                contact: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '201': { description: Key ditampilkan sekali }
+        '429': { description: Batas pendaftaran tercapai }
+  /auth/register:
+    post:
+      summary: Daftar akun pengguna
+      operationId: register
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, display_name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10, maxLength: 128 }
+                display_name: { type: string, minLength: 1, maxLength: 50 }
+      responses:
+        '201': { description: Pasangan token }
+        '409': { description: Email sudah terdaftar }
+  /auth/login:
+    post:
+      summary: Masuk
+      operationId: login
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200': { description: Pasangan token }
+        '401': { description: Kredensial salah }
+  /auth/refresh:
+    post:
+      summary: Memutar refresh token
+      operationId: refresh
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200': { description: Pasangan token baru }
+        '401': { description: Token tidak valid. Pemakaian ulang mencabut seluruh keluarga token }
+  /auth/logout:
+    post:
+      summary: Mencabut keluarga refresh token
+      operationId: logout
+      security: [{}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '204': { description: 'Berhasil, idempoten' }
+  /auth/token/exchange:
+    post:
+      summary: Menukar token untuk audiens lain
+      operationId: exchangeToken
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aud, scope]
+              properties:
+                aud: { type: string, example: education-core }
+                scope: { type: string, example: quiz:attempt }
+      responses:
+        '200': { description: Token hasil tukar }
+        '403': { description: Pasangan audiens dan scope tidak diizinkan }
+  /me:
+    get:
+      summary: Profil pengguna
+      operationId: getMe
+      security:
+        - bearer: []
+      responses:
+        '200': { description: Profil }
+        '401': { description: Masuk diperlukan }
+    delete:
+      summary: Hapus akun beserta datanya
+      operationId: deleteMe
+      security:
+        - bearer: []
+      responses:
+        '204': { description: Akun dihapus }
+  /destinations:
+    get:
+      summary: Daftar destinasi dengan filter lokasi, kategori, dan kata kunci
+      operationId: listDestinations
+      security:
+        - {}
+        - apiKey: []
+      parameters:
+        - { name: lat, in: query, schema: { type: number } }
+        - { name: lon, in: query, schema: { type: number } }
+        - { name: radius_km, in: query, schema: { type: number, default: 25, maximum: 200 } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: region, in: query, schema: { type: string }, description: 'Provinsi, cocok persis' }
+        - { name: featured, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: sort, in: query, schema: { type: string, enum: [distance, name] } }
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        '200': { description: Halaman destinasi }
+        '400': { description: Parameter tidak valid }
+        '422': { description: Kategori tidak dikenal }
+  /destinations/{id}:
+    get:
+      summary: Detail destinasi
+      operationId: getDestination
+      security:
+        - {}
+        - apiKey: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Detail, content: { application/json: { schema: { $ref: '#/components/schemas/Destination' } } } }
+        '404': { description: Tidak ditemukan }
+  /destinations/{id}/stories:
+    get:
+      summary: Cerita budaya destinasi
+      operationId: listStories
+      security:
+        - {}
+        - apiKey: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Daftar cerita }
+        '404': { description: Destinasi tidak ditemukan }
+  /categories:
+    get:
+      summary: Kategori destinasi
+      operationId: listCategories
+      security:
+        - {}
+        - apiKey: []
+      responses:
+        '200': { description: Daftar kategori }
+  /destinations/{id}/reviews:
+    get:
+      summary: Ulasan destinasi dengan ringkasan
+      operationId: listReviews
+      security:
+        - bearer: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Ringkasan dan halaman ulasan }
+        '401': { description: Masuk diperlukan }
+    post:
+      summary: Tulis atau perbarui ulasan (satu per pengguna per destinasi)
+      operationId: upsertReview
+      security:
+        - bearer: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                body: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Ulasan diperbarui, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }
+        '201': { description: Ulasan baru, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }
+        '400': { description: Rating atau isi ulasan tidak valid }
+  /regions:
+    get:
+      summary: Provinsi yang punya destinasi, urut nama
+      operationId: listRegions
+      responses:
+        '200': { description: 'items berisi name dan count' }
+  /quiz-results:
+    post:
+      summary: Simpan hasil kuis budaya, idempoten pada attempt_ref
+      operationId: createQuizResult
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination_id, score, total, attempt_ref]
+              properties:
+                destination_id: { type: string }
+                score: { type: integer, minimum: 0 }
+                total: { type: integer, minimum: 1 }
+                attempt_ref: { type: string, maxLength: 200 }
+      responses:
+        '201': { description: Hasil baru disimpan }
+        '200': { description: attempt_ref sudah tercatat }
+        '404': { description: Destinasi tidak ditemukan }
+        '422': { description: Nilai tidak konsisten }
+    get:
+      summary: Riwayat kuis milik pengguna
+      operationId: listQuizResults
+      security:
+        - bearer: []
+      responses:
+        '200': { description: 'items beserta destination_name' }
+  /me/reviews:
+    get:
+      summary: Ulasan milik pengguna
+      operationId: listMyReviews
+      security:
+        - bearer: []
+      responses:
+        '200': { description: Daftar ulasan }
