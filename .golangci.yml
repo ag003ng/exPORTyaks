@@ -1,0 +1,28 @@
+version: "2"
+run:
+  go: "1.27"
+  tests: true
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - ineffassign
+    - unused
+    - revive
+    - gosec
+    - bodyclose
+    - noctx
+    - errorlint
+    - gocritic
+    - sqlclosecheck
+    - rowserrcheck
+    - unconvert
+    - misspell
+    - nilerr
+  settings:
+    gosec:
+      excludes: [G104]
+formatters:
+  enable: [gofmt, goimports]
