@@ -91,19 +91,6 @@ func (l *loader) dur(key string, def time.Duration) time.Duration {
 	return d
 }
 
-func (l *loader) flag(key string, def bool) bool {
-	v := strings.TrimSpace(os.Getenv(key))
-	if v == "" {
-		return def
-	}
-	b, err := strconv.ParseBool(v)
-	if err != nil {
-		l.errs = append(l.errs, key+" harus true atau false")
-		return def
-	}
-	return b
-}
-
 // Load membaca seluruh konfigurasi. Nilai wajib yang hilang menghasilkan galat
 // yang menyebutkan semua environment variable bermasalah.
 func Load() (Config, error) {
