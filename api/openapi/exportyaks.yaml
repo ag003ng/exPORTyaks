@@ -288,6 +288,9 @@ paths:
     get:
       summary: Provinsi yang punya destinasi, urut nama
       operationId: listRegions
+      security:
+        - {}
+        - apiKey: []
       responses:
         '200': { description: 'items berisi name dan count' }
   /quiz-results:
