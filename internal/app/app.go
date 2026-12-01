@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/KimoonTheCreator/exportyaks-core/api/openapi"
 	"github.com/KimoonTheCreator/exportyaks-core/internal/auth"
 	"github.com/KimoonTheCreator/exportyaks-core/internal/config"
 	"github.com/KimoonTheCreator/exportyaks-core/internal/domain"
@@ -27,6 +28,7 @@ func New(ctx context.Context, cfg config.Config, db *store.DB) (http.Handler, er
 	authSvc.AddDeleter(domainSvc)
 
 	mux := http.NewServeMux()
+	openapi.Mount(mux)
 	mux.HandleFunc("GET /api/v1/health", healthHandler(db, cfg.ServiceID))
 	authSvc.Routes(mux)
 	domainSvc.Routes(mux)
