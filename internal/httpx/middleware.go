@@ -154,6 +154,32 @@ func containsIP(nets []*net.IPNet, ip net.IP) bool {
 	return false
 }
 
+// LimitInFlight membatasi permintaan yang diproses bersamaan. Kelebihannya dijawab
+// 503 + Retry-After (load shedding) alih-alih menumpuk di memori. Rute exempt
+// (healthcheck) selalu lolos supaya Docker tidak menandai layanan sibuk sebagai mati.
+func LimitInFlight(max int, exempt string) Middleware {
+	if max <= 0 { // nilai kosong atau salah tidak boleh menolak semua permintaan
+		max = 64
+	}
+	sem := make(chan struct{}, max)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == exempt {
+				next.ServeHTTP(w, r)
+				return
+			}
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+				next.ServeHTTP(w, r)
+			default:
+				w.Header().Set("Retry-After", "2")
+				Write(w, &Error{http.StatusServiceUnavailable, "busy", "Server sedang sibuk, coba lagi sebentar", nil})
+			}
+		})
+	}
+}
+
 // ParseCIDRs mengubah daftar CIDR menjadi jaringan yang siap dicocokkan.
 func ParseCIDRs(list []string) ([]*net.IPNet, error) {
 	out := make([]*net.IPNet, 0, len(list))

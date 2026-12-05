@@ -9,6 +9,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +37,7 @@ type Service struct {
 	trusted   []*net.IPNet
 	deleters  []authapi.UserDataDeleter
 	hashSem   chan struct{}
+	loginAcct *httpx.Limiter // percobaan login per akun, lintas IP
 	dummyHash string
 
 	keysMu    sync.RWMutex
@@ -61,10 +64,11 @@ func NewService(ctx context.Context, cfg config.Config, db *store.DB) (*Service,
 		db:          db,
 		encKey:      cfg.KeyEncSecret,
 		trusted:     trusted,
-		hashSem:     make(chan struct{}, 2),
+		hashSem:     make(chan struct{}, argonParallel()),
 		dummyHash:   dummy,
 		registerLim: httpx.NewLimiter(cfg.RateRegPerHour, time.Hour),
-		loginLim:    httpx.NewLimiter(cmp.Or(cfg.RateLoginPerMin, 10), time.Minute),
+		loginLim:    httpx.NewLimiter(cmp.Or(cfg.RateLoginPerMin, 200), time.Minute),
+		loginAcct:   httpx.NewLimiter(cmp.Or(cfg.RateLoginAcctPerMin, 20), time.Minute),
 		clientLim:   httpx.NewLimiter(cfg.RateRegPerHour, time.Hour),
 	}
 	if err := s.ensureSigningKey(ctx); err != nil {
@@ -100,16 +104,50 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func (s *Service) hash(password string) (string, error) {
-	s.hashSem <- struct{}{}
-	defer func() { <-s.hashSem }()
+// errBusy dijawab 503: kata sandi belum diperiksa karena semua slot argon2 terpakai.
+var errBusy = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "busy", Message: "Server sedang sibuk, coba lagi sebentar"}
+
+// Satu hash argon2id memakai argonMemoryKiB (sekitar 19 MiB), jadi jumlah yang berjalan
+// bersamaan dibatasi (ARGON2_MAX_PARALLEL, bawaan 2) agar tidak melampaui mem_limit
+// kontainer. Kelebihan mengantre paling lama hashWait lalu ditolak.
+var hashWait = 8 * time.Second
+
+func argonParallel() int {
+	if n, err := strconv.Atoi(os.Getenv("ARGON2_MAX_PARALLEL")); err == nil && n > 0 {
+		return n
+	}
+	return 2
+}
+
+func (s *Service) acquire(ctx context.Context) (func(), error) {
+	t := time.NewTimer(hashWait)
+	defer t.Stop()
+	select {
+	case s.hashSem <- struct{}{}:
+		return func() { <-s.hashSem }, nil
+	case <-t.C:
+		return nil, errBusy
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (s *Service) hash(ctx context.Context, password string) (string, error) {
+	release, err := s.acquire(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	return hashPassword(password)
 }
 
-func (s *Service) check(password, phc string) bool {
-	s.hashSem <- struct{}{}
-	defer func() { <-s.hashSem }()
-	return verifyPassword(password, phc)
+func (s *Service) check(ctx context.Context, password, phc string) (bool, error) {
+	release, err := s.acquire(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	return verifyPassword(password, phc), nil
 }
 
 func isUnique(err error) bool {
@@ -118,7 +156,7 @@ func isUnique(err error) bool {
 
 // Register membuat akun baru lalu langsung masuk.
 func (s *Service) Register(ctx context.Context, email, password, displayName string) (TokenPair, error) {
-	pwHash, err := s.hash(password)
+	pwHash, err := s.hash(ctx, password)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -155,13 +193,19 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 func (s *Service) Login(ctx context.Context, email, password string) (TokenPair, error) {
 	u, err := s.userByEmail(ctx, strings.ToLower(strings.TrimSpace(email)))
 	if errors.Is(err, sql.ErrNoRows) {
-		s.check(password, s.dummyHash)
+		if _, err := s.check(ctx, password, s.dummyHash); err != nil {
+			return TokenPair{}, err
+		}
 		return TokenPair{}, errInvalidCredentials
 	}
 	if err != nil {
 		return TokenPair{}, err
 	}
-	if !s.check(password, u.passwordHash) {
+	ok, err := s.check(ctx, password, u.passwordHash)
+	if err != nil {
+		return TokenPair{}, err
+	}
+	if !ok {
 		return TokenPair{}, errInvalidCredentials
 	}
 	var pair TokenPair

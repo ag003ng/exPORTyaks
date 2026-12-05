@@ -144,6 +144,12 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		httpx.Write(w, httpx.Invalid("Email dan kata sandi wajib diisi"))
 		return
 	}
+	// Batas per akun melengkapi batas per IP: menebak satu akun dari banyak IP tetap tertahan.
+	if len(in.Email) > 254 || len(in.Password) > 128 || !s.loginAcct.Allow(strings.ToLower(strings.TrimSpace(in.Email))) {
+		w.Header().Set("Retry-After", "60")
+		httpx.Write(w, httpx.RateLimited())
+		return
+	}
 	pair, err := s.Login(r.Context(), in.Email, in.Password)
 	if err != nil {
 		httpx.Write(w, err)

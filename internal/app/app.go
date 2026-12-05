@@ -45,6 +45,7 @@ func New(ctx context.Context, cfg config.Config, db *store.DB) (http.Handler, er
 		httpx.Recover(),
 		httpx.RequestID(),
 		httpx.AccessLog(),
+		httpx.LimitInFlight(cfg.MaxInFlight, "/api/v1/health"),
 		authSvc.Identify,
 		httpx.RateLimit(trusted, publicLim, keyLim, userLim),
 	), nil

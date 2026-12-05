@@ -1,8 +1,11 @@
 package auth
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPairwiseSubStablePerAudience(t *testing.T) {
@@ -55,5 +58,26 @@ func TestSealRoundTrip(t *testing.T) {
 	dec, err := unseal(key, enc)
 	if err != nil || string(dec) != "rahasia" {
 		t.Fatalf("buka segel gagal: %v", err)
+	}
+}
+
+func TestSlotArgonTerbatas(t *testing.T) {
+	old := hashWait
+	hashWait = 30 * time.Millisecond
+	defer func() { hashWait = old }()
+	s := &Service{hashSem: make(chan struct{}, 1)}
+	rel, err := s.acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.hash(context.Background(), "kata-sandi-panjang-1"); !errors.Is(err, errBusy) {
+		t.Fatalf("slot penuh harus errBusy, dapat %v", err)
+	}
+	if _, err := s.check(context.Background(), "x", "y"); !errors.Is(err, errBusy) {
+		t.Fatalf("check saat penuh harus errBusy, dapat %v", err)
+	}
+	rel()
+	if _, err := s.hash(context.Background(), "kata-sandi-panjang-1"); err != nil {
+		t.Fatalf("setelah slot lepas harus berhasil: %v", err)
 	}
 }
