@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -46,7 +47,7 @@ func TestLimitInFlight(t *testing.T) {
 	selesai := make(chan struct{})
 	go func() {
 		defer close(selesai)
-		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/tahan", nil))
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/tahan", nil))
 	}()
 	<-masuk
 	defer func() {
@@ -55,7 +56,7 @@ func TestLimitInFlight(t *testing.T) {
 	}()
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/lain", nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/lain", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("slot penuh: status %d, ingin 503", rec.Code)
 	}
@@ -64,7 +65,7 @@ func TestLimitInFlight(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/health", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("health saat slot penuh: status %d, ingin 200", rec.Code)
 	}

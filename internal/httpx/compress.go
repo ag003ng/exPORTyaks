@@ -81,7 +81,7 @@ func (g *gzipWriter) decide(gz bool) {
 		g.buf = nil
 		return
 	}
-	h := g.ResponseWriter.Header()
+	h := g.Header()
 	h.Set("Content-Encoding", "gzip")
 	h.Del("Content-Length")
 	g.ResponseWriter.WriteHeader(code)

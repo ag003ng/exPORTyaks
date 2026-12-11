@@ -3,6 +3,7 @@ package httpx
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +15,7 @@ import (
 // Accept-Encoding gzip, lalu mengembalikan rekaman respons.
 func jalankanCompress(t *testing.T, h http.HandlerFunc, accept string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	if accept != "" {
 		req.Header.Set("Accept-Encoding", accept)
 	}
@@ -28,7 +29,7 @@ func badan(n int) []byte {
 }
 
 func TestCompressBadanKecilTetapPolos(t *testing.T) {
-	rec := jalankanCompress(t, func(w http.ResponseWriter, r *http.Request) {
+	rec := jalankanCompress(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(badan(500))
 	}, "gzip")
 	if enc := rec.Header().Get("Content-Encoding"); enc != "" {
@@ -41,7 +42,7 @@ func TestCompressBadanKecilTetapPolos(t *testing.T) {
 
 func TestCompressBadanBesarDigzipDanBisaDibaca(t *testing.T) {
 	asli := badan(3 << 10)
-	rec := jalankanCompress(t, func(w http.ResponseWriter, r *http.Request) {
+	rec := jalankanCompress(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "3072")
 		// Ditulis dalam dua bagian agar ambang dilewati di tengah penulisan.
 		_, _ = w.Write(asli[:600])
@@ -72,7 +73,7 @@ func TestCompressBadanBesarDigzipDanBisaDibaca(t *testing.T) {
 func TestCompressTidakMenggzipUlangResponsBerEncoding(t *testing.T) {
 	// Badan ini berpura-pura sudah gzip dari proxy (IL), jadi harus lewat apa adanya.
 	asli := badan(3 << 10)
-	rec := jalankanCompress(t, func(w http.ResponseWriter, r *http.Request) {
+	rec := jalankanCompress(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Encoding", "gzip")
 		_, _ = w.Write(asli)
 	}, "gzip")
@@ -85,7 +86,7 @@ func TestCompressTidakMenggzipUlangResponsBerEncoding(t *testing.T) {
 }
 
 func TestCompressTanpaAcceptEncoding(t *testing.T) {
-	rec := jalankanCompress(t, func(w http.ResponseWriter, r *http.Request) {
+	rec := jalankanCompress(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(badan(3 << 10))
 	}, "")
 	if enc := rec.Header().Get("Content-Encoding"); enc != "" {
@@ -98,7 +99,7 @@ func TestCompressTanpaAcceptEncoding(t *testing.T) {
 
 func TestCompressMelewatiStatus204Dan304(t *testing.T) {
 	for _, status := range []int{http.StatusNoContent, http.StatusNotModified} {
-		rec := jalankanCompress(t, func(w http.ResponseWriter, r *http.Request) {
+		rec := jalankanCompress(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(status)
 		}, "gzip")
 		if rec.Code != status {

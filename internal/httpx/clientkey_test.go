@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,7 +16,7 @@ const vektorSig = "rrqJOT0nylWRlxOdOuSw_-pNpY-yVJwjnjtMf1rDxFA"
 func rahasiaNol() []byte { return bytes.Repeat([]byte{0}, 32) }
 
 func permintaanKlien(key, sig string) *http.Request {
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	r.RemoteAddr = "192.0.2.1:4000"
 	if key != "" {
 		r.Header.Set("X-Client-Key", key)

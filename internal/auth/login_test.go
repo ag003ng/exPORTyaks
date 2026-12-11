@@ -53,7 +53,7 @@ func newTestService(t *testing.T, ubah func(*config.Config)) (*Service, *http.Se
 
 func kirimLogin(mux *http.ServeMux, alamat, email, sandi string) *httptest.ResponseRecorder {
 	body := fmt.Sprintf(`{"email":%q,"password":%q}`, email, sandi)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/auth/login", strings.NewReader(body))
 	req.RemoteAddr = alamat + ":4000"
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -62,7 +62,7 @@ func kirimLogin(mux *http.ServeMux, alamat, email, sandi string) *httptest.Respo
 
 func kirimRegister(mux *http.ServeMux, alamat, email string) *httptest.ResponseRecorder {
 	body := fmt.Sprintf(`{"email":%q,"password":%q,"display_name":"Uji"}`, email, sandiUji)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/auth/register", strings.NewReader(body))
 	req.RemoteAddr = alamat + ":4000"
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
