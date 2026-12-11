@@ -17,10 +17,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/authapi"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/config"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/httpx"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/store"
+	"github.com/ag003ng/exportyaks-core/internal/authapi"
+	"github.com/ag003ng/exportyaks-core/internal/config"
+	"github.com/ag003ng/exportyaks-core/internal/httpx"
+	"github.com/ag003ng/exportyaks-core/internal/store"
 )
 
 var (

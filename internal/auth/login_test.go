@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/config"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/store"
+	"github.com/ag003ng/exportyaks-core/internal/config"
+	"github.com/ag003ng/exportyaks-core/internal/store"
 )
 
 const sandiUji = "kata-sandi-uji-123"

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/httpx"
+	"github.com/ag003ng/exportyaks-core/internal/httpx"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	_ "embed"
 	"fmt"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/store"
+	"github.com/ag003ng/exportyaks-core/internal/store"
 )
 
 //go:embed seed.sql

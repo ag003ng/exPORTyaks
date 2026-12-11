@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/time/rate"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/authapi"
+	"github.com/ag003ng/exportyaks-core/internal/authapi"
 )
 
 // Middleware membungkus handler HTTP.

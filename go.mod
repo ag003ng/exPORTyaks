@@ -1,4 +1,4 @@
-module github.com/KimoonTheCreator/exportyaks-core
+module github.com/ag003ng/exportyaks-core
 
 go 1.27
 

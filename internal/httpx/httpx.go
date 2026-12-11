@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/authapi"
+	"github.com/ag003ng/exportyaks-core/internal/authapi"
 )
 
 // Detail menunjuk satu kolom atau bagian masukan yang bermasalah.

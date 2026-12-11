@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/httpx"
+	"github.com/ag003ng/exportyaks-core/internal/httpx"
 )
 
 // Region adalah provinsi beserta jumlah destinasinya.

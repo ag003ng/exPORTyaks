@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/app"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/auth"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/config"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/domain"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/store"
+	"github.com/ag003ng/exportyaks-core/internal/app"
+	"github.com/ag003ng/exportyaks-core/internal/auth"
+	"github.com/ag003ng/exportyaks-core/internal/config"
+	"github.com/ag003ng/exportyaks-core/internal/domain"
+	"github.com/ag003ng/exportyaks-core/internal/store"
 )
 
 func main() {

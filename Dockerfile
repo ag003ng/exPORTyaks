@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags "-s -w -X github.com/KimoonTheCreator/exportyaks-core/internal/app.Version=${GIT_SHA}" \
+    go build -trimpath -ldflags "-s -w -X github.com/ag003ng/exportyaks-core/internal/app.Version=${GIT_SHA}" \
     -o /out/exportyaks ./cmd/exportyaks
 
 FROM alpine:3

@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/KimoonTheCreator/exportyaks-core/api/openapi"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/auth"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/config"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/domain"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/httpx"
-	"github.com/KimoonTheCreator/exportyaks-core/internal/store"
+	"github.com/ag003ng/exportyaks-core/api/openapi"
+	"github.com/ag003ng/exportyaks-core/internal/auth"
+	"github.com/ag003ng/exportyaks-core/internal/config"
+	"github.com/ag003ng/exportyaks-core/internal/domain"
+	"github.com/ag003ng/exportyaks-core/internal/httpx"
+	"github.com/ag003ng/exportyaks-core/internal/store"
 )
 
 // Version diisi saat build lewat -ldflags.

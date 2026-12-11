@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/KimoonTheCreator/exportyaks-core/internal/httpx"
+	"github.com/ag003ng/exportyaks-core/internal/httpx"
 )
 
 var emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
