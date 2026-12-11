@@ -245,6 +245,14 @@ func NewLimiter(perWindow int, window time.Duration) *Limiter {
 	}
 }
 
+// Exhausted melaporkan apakah jatah kunci sudah habis tanpa mengonsumsinya.
+func (l *Limiter) Exhausted(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.m[key]
+	return ok && e.l.Tokens() < 1
+}
+
 // Allow melaporkan apakah kunci masih punya jatah.
 func (l *Limiter) Allow(key string) bool {
 	l.mu.Lock()

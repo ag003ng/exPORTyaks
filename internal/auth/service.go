@@ -45,8 +45,8 @@ type Service struct {
 	registerLim    *httpx.Limiter // per kunci klien
 	registerGlobal *httpx.Limiter // langit-langit semua registrasi
 	loginLim       *httpx.Limiter // per kunci klien
-	loginAcct      *httpx.Limiter // kegagalan login per akun, lintas kunci klien
-	loginGlobal    *httpx.Limiter // langit-langit login yang memakai argon2
+	loginAcct      *httpx.Limiter // kegagalan login per pasangan (akun, kunci klien)
+	loginGlobal    *httpx.Limiter // langit-langit semua login
 	clientLim      *httpx.Limiter
 }
 
@@ -186,8 +186,7 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 	return pair, err
 }
 
-// Login memeriksa kredensial. Email yang tidak dikenal ditolak tanpa argon2, jadi
-// email acak tidak memakai slot hash maupun langit-langit global.
+// Login memeriksa kredensial. Email yang tidak dikenal ditolak tanpa argon2.
 func (s *Service) Login(ctx context.Context, email, password string) (TokenPair, error) {
 	u, err := s.userByEmail(ctx, strings.ToLower(strings.TrimSpace(email)))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -195,9 +194,6 @@ func (s *Service) Login(ctx context.Context, email, password string) (TokenPair,
 	}
 	if err != nil {
 		return TokenPair{}, err
-	}
-	if !s.loginGlobal.Allow("semua") {
-		return TokenPair{}, httpx.RateLimited()
 	}
 	ok, err := s.check(ctx, password, u.passwordHash)
 	if err != nil {

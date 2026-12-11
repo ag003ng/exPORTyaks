@@ -86,3 +86,26 @@ func TestLimiterBurstLaluTolak(t *testing.T) {
 		t.Fatal("kunci lain harus punya jatah sendiri")
 	}
 }
+
+func TestLimiterExhaustedTanpaMengonsumsi(t *testing.T) {
+	l := NewLimiter(20, time.Minute)
+	if l.Exhausted("a") {
+		t.Fatal("kunci yang belum pernah dipakai tidak boleh dianggap habis")
+	}
+	for i := 0; i < 5; i++ {
+		if !l.Allow("a") {
+			t.Fatalf("Allow ke-%d ditolak, ingin diizinkan (burst 5)", i+1)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if !l.Exhausted("a") {
+			t.Fatal("setelah burst habis, Exhausted harus true")
+		}
+	}
+	if l.Allow("a") {
+		t.Fatal("Exhausted tidak boleh mengonsumsi, tetapi Allow tetap harus menolak")
+	}
+	if l.Exhausted("b") {
+		t.Fatal("kunci lain tidak boleh ikut habis")
+	}
+}

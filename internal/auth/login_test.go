@@ -83,37 +83,61 @@ func TestLoginDibatasiPerKunciKlien(t *testing.T) {
 	}
 }
 
-func TestLoginDibatasiPerAkunLintasKunci(t *testing.T) {
-	s, mux := newTestService(t, nil)
+// Jatah kegagalan berlaku per pasangan (akun, kunci klien). Batas per kunci klien
+// dinaikkan agar uji ini hanya mengukur jatah pasangan.
+func TestLoginDibatasiPerPasangan(t *testing.T) {
+	s, mux := newTestService(t, func(c *config.Config) { c.RateLoginPerMin = 1000 })
 	if _, err := s.Register(context.Background(), "korban@uji.test", sandiUji, "Korban"); err != nil {
 		t.Fatal(err)
 	}
 	var terakhir *httptest.ResponseRecorder
-	for i := 1; i <= 10; i++ {
-		terakhir = kirimLogin(mux, fmt.Sprintf("198.51.100.%d", i), "korban@uji.test", "sandi-salah-000")
+	for i := 0; i < 10; i++ {
+		terakhir = kirimLogin(mux, "198.51.100.1", "korban@uji.test", "sandi-salah-000")
 	}
 	if terakhir.Code != http.StatusTooManyRequests {
-		t.Fatalf("satu akun dari banyak kunci: status %d, ingin 429", terakhir.Code)
+		t.Fatalf("satu pasangan: status %d, ingin 429", terakhir.Code)
 	}
 	if got := terakhir.Header().Get("Retry-After"); got != "60" {
 		t.Fatalf("Retry-After %q, ingin 60", got)
 	}
 }
 
-// Kegagalan orang lain tidak boleh memblok login pemilik akun yang benar.
+// Kegagalan satu kunci klien tidak boleh memblok kunci klien lain ke akun yang sama.
 func TestLoginTidakMemblokAkunKorbanOlehOrangLain(t *testing.T) {
-	s, mux := newTestService(t, nil)
+	s, mux := newTestService(t, func(c *config.Config) { c.RateLoginPerMin = 1000 })
 	if _, err := s.Register(context.Background(), "korban@uji.test", sandiUji, "Korban"); err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i <= 10; i++ {
-		kirimLogin(mux, fmt.Sprintf("198.51.100.%d", i), "korban@uji.test", "sandi-salah-000")
+	for i := 0; i < 5; i++ {
+		kirimLogin(mux, "198.51.100.1", "korban@uji.test", "sandi-salah-000")
 	}
-	if rec := kirimLogin(mux, "198.51.100.50", "korban@uji.test", "sandi-salah-000"); rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("prasyarat: batas kegagalan akun harus sudah habis, status %d", rec.Code)
+	if rec := kirimLogin(mux, "198.51.100.1", "korban@uji.test", sandiUji); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("prasyarat: jatah pasangan penyerang harus habis, status %d", rec.Code)
 	}
 	if rec := kirimLogin(mux, "203.0.113.9", "korban@uji.test", sandiUji); rec.Code != http.StatusOK {
-		t.Fatalf("pemilik akun dengan kata sandi benar: status %d, ingin 200", rec.Code)
+		t.Fatalf("pemilik akun dari kunci klien lain: status %d, ingin 200", rec.Code)
+	}
+}
+
+// Setelah jatah pasangan habis, kata sandi yang benar pun ditolak tanpa argon2.
+// Semua slot hash dipenuhi: jika argon2 tetap dipanggil, jawabannya 503 setelah menunggu.
+func TestLoginDitolakSebelumArgon2BilaJatahPasanganHabis(t *testing.T) {
+	s, mux := newTestService(t, func(c *config.Config) { c.RateLoginPerMin = 1000 })
+	if _, err := s.Register(context.Background(), "korban@uji.test", sandiUji, "Korban"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		kirimLogin(mux, "198.51.100.1", "korban@uji.test", "sandi-salah-000")
+	}
+	for i := 0; i < cap(s.hashSem); i++ {
+		s.hashSem <- struct{}{}
+	}
+	rec := kirimLogin(mux, "198.51.100.1", "korban@uji.test", sandiUji)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("kata sandi benar saat jatah habis: status %d, ingin 429 tanpa argon2", rec.Code)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "60" {
+		t.Fatalf("Retry-After %q, ingin 60", got)
 	}
 }
 

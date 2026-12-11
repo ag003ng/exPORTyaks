@@ -129,7 +129,8 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.loginLim.Allow(httpx.ClientIP(r, s.trusted, s.cfg.ILCoreHMACKey)) {
+	kunci := httpx.ClientIP(r, s.trusted, s.cfg.ILCoreHMACKey)
+	if !s.loginLim.Allow(kunci) || !s.loginGlobal.Allow("semua") {
 		httpx.Write(w, httpx.RateLimited())
 		return
 	}
@@ -149,12 +150,19 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		httpx.Write(w, errInvalidCredentials)
 		return
 	}
-	pair, err := s.Login(r.Context(), in.Email, in.Password)
-	// Hanya kegagalan yang memakai jatah per akun, lintas kunci klien. Kata sandi
-	// yang benar tidak pernah terblokir oleh kegagalan orang lain.
-	if errors.Is(err, errInvalidCredentials) && !s.loginAcct.Allow(strings.ToLower(strings.TrimSpace(in.Email))) {
+	// Jatah kegagalan dihitung per pasangan (akun, kunci klien). Jatah yang habis
+	// ditolak sebelum argon2 dan sebelum kata sandi dilihat. Kunci klien lain tetap bisa masuk.
+	// shortcut: serangan terdistribusi lintas banyak kunci klien hanya dibatasi langit-langit global, naikkan dengan verifikasi token atau CAPTCHA bila perlu
+	pasangan := strings.ToLower(strings.TrimSpace(in.Email)) + "|" + kunci
+	if s.loginAcct.Exhausted(pasangan) {
 		w.Header().Set("Retry-After", "60")
 		httpx.Write(w, httpx.RateLimited())
+		return
+	}
+	pair, err := s.Login(r.Context(), in.Email, in.Password)
+	if errors.Is(err, errInvalidCredentials) {
+		_ = s.loginAcct.Allow(pasangan) // hanya kegagalan yang memakai jatah pasangan ini
+		httpx.Write(w, err)
 		return
 	}
 	if err != nil {

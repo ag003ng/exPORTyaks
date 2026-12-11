@@ -29,7 +29,7 @@ type Config struct {
 	RateRegPerHour        int // per kunci klien
 	RateRegGlobalPerHour  int // langit-langit semua registrasi
 	RateLoginPerMin       int // per kunci klien
-	RateLoginAcctPerMin   int // kegagalan per akun, lintas kunci klien
+	RateLoginAcctPerMin   int // kegagalan per pasangan (akun, kunci klien)
 	RateLoginGlobalPerMin int // langit-langit login yang memakai argon2
 	MaxInFlight           int // permintaan bersamaan sebelum 503
 	TrustedProxies        []string
