@@ -31,6 +31,7 @@ type Config struct {
 	RateLoginAcctPerMin int // per akun, lintas IP
 	MaxInFlight         int // permintaan bersamaan sebelum 503
 	TrustedProxies      []string
+	ILCoreHMACKey       []byte // rahasia penanda kunci klien dari IL, kosong berarti mati
 }
 
 // loader mengumpulkan seluruh galat konfigurasi agar pesannya lengkap sekaligus.
@@ -65,6 +66,14 @@ func (l *loader) secret(key string) []byte {
 		return nil
 	}
 	return b
+}
+
+// optionalSecret sama dengan secret, tetapi nilai kosong berarti fitur dimatikan.
+func (l *loader) optionalSecret(key string) []byte {
+	if strings.TrimSpace(os.Getenv(key)) == "" {
+		return nil
+	}
+	return l.secret(key)
 }
 
 func (l *loader) num(key string, def int) int {
@@ -116,6 +125,7 @@ func Load() (Config, error) {
 		RateLoginAcctPerMin: l.num("RATE_LOGIN_ACCT_PER_MIN", 20),
 		MaxInFlight:         l.num("MAX_IN_FLIGHT", 64),
 		TrustedProxies:      splitList(l.str("TRUSTED_PROXY_CIDRS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")),
+		ILCoreHMACKey:       l.optionalSecret("IL_CORE_HMAC_KEY"),
 	}
 	allow, err := parseExchange(l.str("EXCHANGE_ALLOW", "education-core=quiz:attempt,participant:delete"))
 	if err != nil {

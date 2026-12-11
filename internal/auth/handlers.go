@@ -56,7 +56,7 @@ func (s *Service) handleJWKS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleCreateClient(w http.ResponseWriter, r *http.Request) {
-	if !s.clientLim.Allow(httpx.ClientIP(r, s.trusted)) {
+	if !s.clientLim.Allow(httpx.ClientIP(r, s.trusted, s.cfg.ILCoreHMACKey)) {
 		httpx.Write(w, httpx.RateLimited())
 		return
 	}
@@ -90,7 +90,7 @@ func (s *Service) handleCreateClient(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if !s.registerLim.Allow(httpx.ClientIP(r, s.trusted)) {
+	if !s.registerLim.Allow(httpx.ClientIP(r, s.trusted, s.cfg.ILCoreHMACKey)) {
 		httpx.Write(w, httpx.RateLimited())
 		return
 	}
@@ -128,7 +128,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.loginLim.Allow(httpx.ClientIP(r, s.trusted)) {
+	if !s.loginLim.Allow(httpx.ClientIP(r, s.trusted, s.cfg.ILCoreHMACKey)) {
 		httpx.Write(w, httpx.RateLimited())
 		return
 	}

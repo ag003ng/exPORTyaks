@@ -123,9 +123,12 @@ func AccessLog() Middleware {
 	}
 }
 
-// ClientIP mengambil alamat klien. Header penerusan hanya dipercaya bila
-// koneksi datang dari proxy tepercaya.
-func ClientIP(r *http.Request, trusted []*net.IPNet) string {
+// ClientIP mengambil kunci klien. Kunci yang ditandatangani IL dipakai lebih dulu.
+// Selain itu, header penerusan hanya dipercaya bila koneksi datang dari proxy tepercaya.
+func ClientIP(r *http.Request, trusted []*net.IPNet, secret []byte) string {
+	if key, ok := signedClientKey(r, secret); ok {
+		return key
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -194,7 +197,7 @@ func ParseCIDRs(list []string) ([]*net.IPNet, error) {
 
 // RateLimit menerapkan batas per API key, per pengguna, atau per IP bagi
 // permintaan tanpa kredensial. Harus dipasang setelah lapisan identifikasi.
-func RateLimit(trusted []*net.IPNet, public, byKey, byUser *Limiter) Middleware {
+func RateLimit(trusted []*net.IPNet, secret []byte, public, byKey, byUser *Limiter) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p := authapi.FromContext(r.Context())
@@ -202,7 +205,7 @@ func RateLimit(trusted []*net.IPNet, public, byKey, byUser *Limiter) Middleware 
 			if p.UserSub != "" && !byUser.Allow("u:"+p.UserSub) {
 				allowed = false
 			}
-			if p.ClientID == "" && p.UserSub == "" && !public.Allow("ip:"+ClientIP(r, trusted)) {
+			if p.ClientID == "" && p.UserSub == "" && !public.Allow("ip:"+ClientIP(r, trusted, secret)) {
 				allowed = false
 			}
 			if !allowed {
