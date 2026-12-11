@@ -89,6 +89,15 @@ func Write(w http.ResponseWriter, err error) {
 		slog.Error("galat internal", "error", err.Error())
 		e = &Error{http.StatusInternalServerError, "internal", "Terjadi kesalahan internal", nil}
 	}
+	// Retry-After bawaan hanya bila pemanggil belum mengisinya.
+	if w.Header().Get("Retry-After") == "" {
+		switch e.Code {
+		case "busy":
+			w.Header().Set("Retry-After", "2")
+		case "rate_limited":
+			w.Header().Set("Retry-After", "5")
+		}
+	}
 	JSON(w, e.Status, envelope{errorPayload{e.Code, e.Message, e.Details}})
 }
 

@@ -173,7 +173,6 @@ func LimitInFlight(max int, exempt string) Middleware {
 				defer func() { <-sem }()
 				next.ServeHTTP(w, r)
 			default:
-				w.Header().Set("Retry-After", "2")
 				Write(w, &Error{http.StatusServiceUnavailable, "busy", "Server sedang sibuk, coba lagi sebentar", nil})
 			}
 		})
@@ -207,7 +206,6 @@ func RateLimit(trusted []*net.IPNet, public, byKey, byUser *Limiter) Middleware 
 				allowed = false
 			}
 			if !allowed {
-				w.Header().Set("Retry-After", "60")
 				Write(w, RateLimited())
 				return
 			}
