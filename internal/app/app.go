@@ -18,7 +18,7 @@ import (
 var Version = "dev"
 
 // New merakit layanan. Urutan lapisan: pemulihan panik, ID permintaan, log
-// akses, identifikasi kredensial, lalu pembatasan laju.
+// akses, kompresi, identifikasi kredensial, lalu pembatasan laju.
 func New(ctx context.Context, cfg config.Config, db *store.DB) (http.Handler, error) {
 	authSvc, err := auth.NewService(ctx, cfg, db)
 	if err != nil {
@@ -45,6 +45,7 @@ func New(ctx context.Context, cfg config.Config, db *store.DB) (http.Handler, er
 		httpx.Recover(),
 		httpx.RequestID(),
 		httpx.AccessLog(),
+		httpx.Compress(),
 		httpx.LimitInFlight(cfg.MaxInFlight, "/api/v1/health"),
 		authSvc.Identify,
 		httpx.RateLimit(trusted, publicLim, keyLim, userLim),
