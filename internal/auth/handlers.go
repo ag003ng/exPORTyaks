@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -90,7 +91,7 @@ func (s *Service) handleCreateClient(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if !s.registerLim.Allow(httpx.ClientIP(r, s.trusted, s.cfg.ILCoreHMACKey)) {
+	if !s.registerLim.Allow(httpx.ClientIP(r, s.trusted, s.cfg.ILCoreHMACKey)) || !s.registerGlobal.Allow("semua") {
 		httpx.Write(w, httpx.RateLimited())
 		return
 	}
@@ -144,13 +145,18 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		httpx.Write(w, httpx.Invalid("Email dan kata sandi wajib diisi"))
 		return
 	}
-	// Batas per akun melengkapi batas per IP: menebak satu akun dari banyak IP tetap tertahan.
-	if len(in.Email) > 254 || len(in.Password) > 128 || !s.loginAcct.Allow(strings.ToLower(strings.TrimSpace(in.Email))) {
+	if len(in.Email) > 254 || len(in.Password) > 128 {
+		httpx.Write(w, errInvalidCredentials)
+		return
+	}
+	pair, err := s.Login(r.Context(), in.Email, in.Password)
+	// Hanya kegagalan yang memakai jatah per akun, lintas kunci klien. Kata sandi
+	// yang benar tidak pernah terblokir oleh kegagalan orang lain.
+	if errors.Is(err, errInvalidCredentials) && !s.loginAcct.Allow(strings.ToLower(strings.TrimSpace(in.Email))) {
 		w.Header().Set("Retry-After", "60")
 		httpx.Write(w, httpx.RateLimited())
 		return
 	}
-	pair, err := s.Login(r.Context(), in.Email, in.Password)
 	if err != nil {
 		httpx.Write(w, err)
 		return

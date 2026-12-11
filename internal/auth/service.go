@@ -31,22 +31,23 @@ var (
 
 // Service menjalankan seluruh aturan modul auth.
 type Service struct {
-	cfg       config.Config
-	db        *store.DB
-	encKey    []byte
-	trusted   []*net.IPNet
-	deleters  []authapi.UserDataDeleter
-	hashSem   chan struct{}
-	loginAcct *httpx.Limiter // percobaan login per akun, lintas IP
-	dummyHash string
+	cfg      config.Config
+	db       *store.DB
+	encKey   []byte
+	trusted  []*net.IPNet
+	deleters []authapi.UserDataDeleter
+	hashSem  chan struct{}
 
 	keysMu    sync.RWMutex
 	keys      map[string]*ecdsa.PrivateKey
 	activeKid string
 
-	registerLim *httpx.Limiter
-	loginLim    *httpx.Limiter
-	clientLim   *httpx.Limiter
+	registerLim    *httpx.Limiter // per kunci klien
+	registerGlobal *httpx.Limiter // langit-langit semua registrasi
+	loginLim       *httpx.Limiter // per kunci klien
+	loginAcct      *httpx.Limiter // kegagalan login per akun, lintas kunci klien
+	loginGlobal    *httpx.Limiter // langit-langit login yang memakai argon2
+	clientLim      *httpx.Limiter
 }
 
 // NewService menyiapkan kunci penandatangan dan pembatas laju.
@@ -55,21 +56,18 @@ func NewService(ctx context.Context, cfg config.Config, db *store.DB) (*Service,
 	if err != nil {
 		return nil, err
 	}
-	dummy, err := hashPassword("kata-sandi-pengganti-" + uuid.NewString())
-	if err != nil {
-		return nil, err
-	}
 	s := &Service{
-		cfg:         cfg,
-		db:          db,
-		encKey:      cfg.KeyEncSecret,
-		trusted:     trusted,
-		hashSem:     make(chan struct{}, argonParallel()),
-		dummyHash:   dummy,
-		registerLim: httpx.NewLimiter(cfg.RateRegPerHour, time.Hour),
-		loginLim:    httpx.NewLimiter(cmp.Or(cfg.RateLoginPerMin, 200), time.Minute),
-		loginAcct:   httpx.NewLimiter(cmp.Or(cfg.RateLoginAcctPerMin, 20), time.Minute),
-		clientLim:   httpx.NewLimiter(cfg.RateRegPerHour, time.Hour),
+		cfg:            cfg,
+		db:             db,
+		encKey:         cfg.KeyEncSecret,
+		trusted:        trusted,
+		hashSem:        make(chan struct{}, argonParallel()),
+		registerLim:    httpx.NewLimiter(cfg.RateRegPerHour, time.Hour),
+		registerGlobal: httpx.NewLimiter(cmp.Or(cfg.RateRegGlobalPerHour, 120), time.Hour),
+		loginLim:       httpx.NewLimiter(cmp.Or(cfg.RateLoginPerMin, 20), time.Minute),
+		loginAcct:      httpx.NewLimiter(cmp.Or(cfg.RateLoginAcctPerMin, 20), time.Minute),
+		loginGlobal:    httpx.NewLimiter(cmp.Or(cfg.RateLoginGlobalPerMin, 300), time.Minute),
+		clientLim:      httpx.NewLimiter(cfg.RateRegPerHour, time.Hour),
 	}
 	if err := s.ensureSigningKey(ctx); err != nil {
 		return nil, err
@@ -188,18 +186,18 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 	return pair, err
 }
 
-// Login memeriksa kredensial. Email yang tidak dikenal tetap menjalankan satu
-// verifikasi argon2 agar waktu respons tidak membocorkan keberadaan akun.
+// Login memeriksa kredensial. Email yang tidak dikenal ditolak tanpa argon2, jadi
+// email acak tidak memakai slot hash maupun langit-langit global.
 func (s *Service) Login(ctx context.Context, email, password string) (TokenPair, error) {
 	u, err := s.userByEmail(ctx, strings.ToLower(strings.TrimSpace(email)))
 	if errors.Is(err, sql.ErrNoRows) {
-		if _, err := s.check(ctx, password, s.dummyHash); err != nil {
-			return TokenPair{}, err
-		}
 		return TokenPair{}, errInvalidCredentials
 	}
 	if err != nil {
 		return TokenPair{}, err
+	}
+	if !s.loginGlobal.Allow("semua") {
+		return TokenPair{}, httpx.RateLimited()
 	}
 	ok, err := s.check(ctx, password, u.passwordHash)
 	if err != nil {

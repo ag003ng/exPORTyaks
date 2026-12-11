@@ -12,26 +12,28 @@ import (
 
 // Config berisi seluruh pengaturan yang dibutuhkan saat layanan berjalan.
 type Config struct {
-	ServiceID           string
-	PublicBaseURL       string
-	HTTPAddr            string
-	DBPath              string
-	AppEnv              string
-	LogLevel            string
-	KeyEncSecret        []byte
-	PairwiseSecret      []byte
-	ExchangeAllow       map[string]map[string]bool
-	AccessTTL           time.Duration
-	RefreshTTL          time.Duration
-	RatePublicPerMin    int
-	RateKeyPerMin       int
-	RateUserPerMin      int
-	RateRegPerHour      int
-	RateLoginPerMin     int // per IP
-	RateLoginAcctPerMin int // per akun, lintas IP
-	MaxInFlight         int // permintaan bersamaan sebelum 503
-	TrustedProxies      []string
-	ILCoreHMACKey       []byte // rahasia penanda kunci klien dari IL, kosong berarti mati
+	ServiceID             string
+	PublicBaseURL         string
+	HTTPAddr              string
+	DBPath                string
+	AppEnv                string
+	LogLevel              string
+	KeyEncSecret          []byte
+	PairwiseSecret        []byte
+	ExchangeAllow         map[string]map[string]bool
+	AccessTTL             time.Duration
+	RefreshTTL            time.Duration
+	RatePublicPerMin      int
+	RateKeyPerMin         int
+	RateUserPerMin        int
+	RateRegPerHour        int // per kunci klien
+	RateRegGlobalPerHour  int // langit-langit semua registrasi
+	RateLoginPerMin       int // per kunci klien
+	RateLoginAcctPerMin   int // kegagalan per akun, lintas kunci klien
+	RateLoginGlobalPerMin int // langit-langit login yang memakai argon2
+	MaxInFlight           int // permintaan bersamaan sebelum 503
+	TrustedProxies        []string
+	ILCoreHMACKey         []byte // rahasia penanda kunci klien dari IL, kosong berarti mati
 }
 
 // loader mengumpulkan seluruh galat konfigurasi agar pesannya lengkap sekaligus.
@@ -107,25 +109,27 @@ func (l *loader) dur(key string, def time.Duration) time.Duration {
 func Load() (Config, error) {
 	l := &loader{}
 	c := Config{
-		ServiceID:           l.str("SERVICE_ID", "tourism-core"),
-		PublicBaseURL:       strings.TrimRight(l.required("PUBLIC_BASE_URL"), "/"),
-		HTTPAddr:            l.str("HTTP_ADDR", ":8080"),
-		DBPath:              l.str("DB_PATH", "data/app.db"),
-		AppEnv:              l.str("APP_ENV", "development"),
-		LogLevel:            l.str("LOG_LEVEL", "info"),
-		KeyEncSecret:        l.secret("KEY_ENCRYPTION_SECRET"),
-		PairwiseSecret:      l.secret("PAIRWISE_SECRET"),
-		AccessTTL:           l.dur("ACCESS_TOKEN_TTL", 15*time.Minute),
-		RefreshTTL:          l.dur("REFRESH_TOKEN_TTL", 720*time.Hour),
-		RatePublicPerMin:    l.num("RATE_PUBLIC_PER_MIN", 240),
-		RateKeyPerMin:       l.num("RATE_KEY_PER_MIN", 120),
-		RateUserPerMin:      l.num("RATE_USER_PER_MIN", 240),
-		RateRegPerHour:      l.num("RATE_REGISTER_PER_HOUR", 10),
-		RateLoginPerMin:     l.num("RATE_LOGIN_PER_MIN", 200),
-		RateLoginAcctPerMin: l.num("RATE_LOGIN_ACCT_PER_MIN", 20),
-		MaxInFlight:         l.num("MAX_IN_FLIGHT", 64),
-		TrustedProxies:      splitList(l.str("TRUSTED_PROXY_CIDRS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")),
-		ILCoreHMACKey:       l.optionalSecret("IL_CORE_HMAC_KEY"),
+		ServiceID:             l.str("SERVICE_ID", "tourism-core"),
+		PublicBaseURL:         strings.TrimRight(l.required("PUBLIC_BASE_URL"), "/"),
+		HTTPAddr:              l.str("HTTP_ADDR", ":8080"),
+		DBPath:                l.str("DB_PATH", "data/app.db"),
+		AppEnv:                l.str("APP_ENV", "development"),
+		LogLevel:              l.str("LOG_LEVEL", "info"),
+		KeyEncSecret:          l.secret("KEY_ENCRYPTION_SECRET"),
+		PairwiseSecret:        l.secret("PAIRWISE_SECRET"),
+		AccessTTL:             l.dur("ACCESS_TOKEN_TTL", 15*time.Minute),
+		RefreshTTL:            l.dur("REFRESH_TOKEN_TTL", 720*time.Hour),
+		RatePublicPerMin:      l.num("RATE_PUBLIC_PER_MIN", 240),
+		RateKeyPerMin:         l.num("RATE_KEY_PER_MIN", 120),
+		RateUserPerMin:        l.num("RATE_USER_PER_MIN", 240),
+		RateRegPerHour:        l.num("RATE_REGISTER_PER_HOUR", 10),
+		RateRegGlobalPerHour:  l.num("RATE_REGISTER_GLOBAL_PER_HOUR", 120),
+		RateLoginPerMin:       l.num("RATE_LOGIN_PER_MIN", 20),
+		RateLoginAcctPerMin:   l.num("RATE_LOGIN_ACCT_PER_MIN", 20),
+		RateLoginGlobalPerMin: l.num("RATE_LOGIN_GLOBAL_PER_MIN", 300),
+		MaxInFlight:           l.num("MAX_IN_FLIGHT", 64),
+		TrustedProxies:        splitList(l.str("TRUSTED_PROXY_CIDRS", "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")),
+		ILCoreHMACKey:         l.optionalSecret("IL_CORE_HMAC_KEY"),
 	}
 	allow, err := parseExchange(l.str("EXCHANGE_ALLOW", "education-core=quiz:attempt,participant:delete"))
 	if err != nil {
