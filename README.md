@@ -8,7 +8,7 @@ Layanan inti penjelajah destinasi wisata: destinasi, cerita budaya, dan ulasan.
 
 Tugas Besar II3160 Teknologi Sistem Terintegrasi × II3140 Pengembangan Web dan Aplikasi Mobile, konteks **Tourism**
 
-[![ci](https://github.com/ZulfaNurhuda/exPORTyaks/actions/workflows/ci.yml/badge.svg)](https://github.com/ZulfaNurhuda/exPORTyaks/actions/workflows/ci.yml)
+[![ci](https://github.com/ag003ng/exPORTyaks/actions/workflows/ci.yml/badge.svg)](https://github.com/ag003ng/exPORTyaks/actions/workflows/ci.yml)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-modernc-003B57?style=flat-square&logo=sqlite&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)
@@ -88,7 +88,7 @@ Prasyarat: [Go](https://go.dev/dl/) 1.27 atau lebih baru. Docker bersifat opsion
 ### 1. Ambil kode
 
 ```bash
-git clone https://github.com/ZulfaNurhuda/exPORTyaks.git
+git clone https://github.com/ag003ng/exPORTyaks.git
 cd exPORTyaks
 ```
 
@@ -203,6 +203,6 @@ docker compose -f deploy/stb/compose.yaml up -d --build
 
 | Konteks | Aplikasi + IL | Layanan inti |
 |---|---|---|
-| Health & Wellbeing | [Selaras](https://github.com/ZulfaNurhuda/Selaras) | [selaREST](https://github.com/ZulfaNurhuda/selaREST) |
-| Education | [Kriwils](https://github.com/ZulfaNurhuda/Kriwils) | [kriWHEELS](https://github.com/ZulfaNurhuda/kriWHEELS) |
-| Tourism | [ExploreYuk](https://github.com/ZulfaNurhuda/ExploreYuk) | **exPORTyaks** (repo ini) |
+| Health & Wellbeing | [Selaras](https://github.com/ProSiton/Selaras) | [selaREST](https://github.com/ZulfaNurhuda/selaREST) |
+| Education | [Kriwils](https://github.com/ask4gaje/Kriwils) | [kriWHEELS](https://github.com/brenzekk/kriWHEELS) |
+| Tourism | [ExploreYuk](https://github.com/KimoonTheCreator/ExploreYuk) | **exPORTyaks** (repo ini) |
