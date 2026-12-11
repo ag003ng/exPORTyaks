@@ -5,11 +5,12 @@ services:
       context: ../..
       args:
         GIT_SHA: ${GIT_SHA:-dev}
-    image: exportyaks-core:${TAG:-latest}
+    image: exportyaks-core:${TAG:-arm64}
+    pull_policy: never
     restart: unless-stopped
     env_file: .env
     ports:
-      - "127.0.0.1:${HOST_PORT:-8081}:8080"
+      - "127.0.0.1:${HOST_PORT:-7081}:8080"
     volumes:
       - core-data:/data
     mem_limit: 160m
