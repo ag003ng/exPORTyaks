@@ -72,6 +72,7 @@ paths:
       operationId: getHealth
       security: [{}]
       responses:
+        '429': { description: 'Terlalu banyak permintaan', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '200': { description: Layanan siap }
         '503': { description: Basis data belum siap, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /clients:
@@ -161,6 +162,7 @@ paths:
               properties:
                 refresh_token: { type: string }
       responses:
+        '429': { description: 'Terlalu banyak permintaan', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '204': { description: 'Berhasil, idempoten' }
   /auth/token/exchange:
     post:
@@ -196,6 +198,8 @@ paths:
       security:
         - bearer: []
       responses:
+        '401': { description: 'Token tidak valid', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'Terlalu banyak permintaan', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '204': { description: Akun dihapus }
   /destinations:
     get:
@@ -251,6 +255,7 @@ paths:
         - {}
         - apiKey: []
       responses:
+        '429': { description: 'Terlalu banyak permintaan', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '200': { description: Daftar kategori }
   /destinations/{id}/reviews:
     get:
@@ -292,6 +297,7 @@ paths:
         - {}
         - apiKey: []
       responses:
+        '429': { description: 'Terlalu banyak permintaan', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '200': { description: 'items berisi name dan count' }
   /quiz-results:
     post:
@@ -322,6 +328,7 @@ paths:
       security:
         - bearer: []
       responses:
+        '429': { description: 'Terlalu banyak permintaan', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '200': { description: 'items beserta destination_name' }
   /me/reviews:
     get:
@@ -330,4 +337,6 @@ paths:
       security:
         - bearer: []
       responses:
+        '401': { description: 'Token tidak valid', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'Terlalu banyak permintaan', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '200': { description: Daftar ulasan }
