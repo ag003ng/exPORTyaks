@@ -7,7 +7,7 @@ info:
     bersifat publik atau memakai API key yang bisa didaftarkan mandiri lewat
     POST /clients. Ulasan dan data akun bersifat internal layanan ini.
 servers:
-  - url: https://exportyaks-groupx.hayoyoo.online/api/v1
+  - url: /api/v1
 components:
   securitySchemes:
     apiKey:
