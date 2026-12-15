@@ -67,7 +67,7 @@ func setupLogger(cfg config.Config) {
 	if cfg.AppEnv == "production" {
 		h = slog.NewJSONHandler(os.Stdout, opts)
 	}
-	slog.SetDefault(slog.New(h))
+	slog.SetDefault(slog.New(h).With("service", cfg.ServiceID))
 }
 
 func openDB(ctx context.Context, path string) (*store.DB, error) {
@@ -124,7 +124,7 @@ func serve() error {
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 
-	slog.Info("layanan dimulai", "service", cfg.ServiceID, "addr", cfg.HTTPAddr, "version", app.Version)
+	slog.Info("layanan dimulai", "addr", cfg.HTTPAddr, "version", app.Version)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

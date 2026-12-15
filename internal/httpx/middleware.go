@@ -31,9 +31,10 @@ func Chain(h http.Handler, mws ...Middleware) http.Handler {
 
 type reqIDKey struct{}
 
-// reqInfo menampung identitas yang diisi lapisan autentikasi untuk log akses.
+// reqInfo menampung metadata rute dan identitas untuk log akses.
 // Hanya ID klien dan cuplikan hash sub yang disimpan, tidak ada rahasia.
 type reqInfo struct {
+	Route    string
 	ClientID string
 	SubHash  string
 }
@@ -53,13 +54,54 @@ func NoteIdentity(ctx context.Context, clientID, sub string) {
 	}
 }
 
+// CaptureRoute membungkus ServeMux agar pola rute yang cocok terekam di log akses
+// walaupun middleware di antara AccessLog dan mux membuat salinan Request lewat WithContext.
+func CaptureRoute(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if info, ok := r.Context().Value(reqInfoKey{}).(*reqInfo); ok {
+			info.Route = r.Pattern
+		}
+	})
+}
+
+func normalizeRoute(pattern string) string {
+	if pattern == "" {
+		return "unmatched"
+	}
+	if _, rest, ok := strings.Cut(pattern, " "); ok && strings.HasPrefix(rest, "/") {
+		return rest
+	}
+	return pattern
+}
+
+func logLevel(status int) slog.Level {
+	switch {
+	case status >= http.StatusInternalServerError:
+		return slog.LevelError
+	case status >= http.StatusBadRequest:
+		return slog.LevelWarn
+	default:
+		return slog.LevelInfo
+	}
+}
+
 // Recover mengubah panik menjadi 500 agar satu permintaan tidak menjatuhkan proses.
 func Recover() Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
-					slog.Error("panik", "panic", fmt.Sprint(rec), "path", r.URL.Path)
+					reqID, _ := r.Context().Value(reqIDKey{}).(string)
+					if reqID == "" {
+						reqID = w.Header().Get("X-Request-ID")
+					}
+					slog.Error("panic",
+						"request_id", reqID,
+						"method", r.Method,
+						"path", r.URL.Path,
+						"panic", fmt.Sprint(rec),
+					)
 					Write(w, fmt.Errorf("panik: %v", rec))
 				}
 			}()
@@ -86,6 +128,7 @@ func RequestID() Middleware {
 type statusWriter struct {
 	http.ResponseWriter
 	status int
+	bytes  int
 }
 
 func (s *statusWriter) WriteHeader(code int) {
@@ -97,8 +140,12 @@ func (s *statusWriter) Write(b []byte) (int, error) {
 	if s.status == 0 {
 		s.status = http.StatusOK
 	}
-	return s.ResponseWriter.Write(b)
+	n, err := s.ResponseWriter.Write(b)
+	s.bytes += n
+	return n, err
 }
+
+func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // AccessLog mencatat satu baris JSON per permintaan.
 func AccessLog() Middleware {
@@ -109,16 +156,31 @@ func AccessLog() Middleware {
 			ctx := context.WithValue(r.Context(), reqInfoKey{}, info)
 			sw := &statusWriter{ResponseWriter: w}
 			next.ServeHTTP(sw, r.WithContext(ctx))
+			status := sw.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			route := info.Route
+			if route == "" {
+				route = r.Pattern
+			}
 			id, _ := ctx.Value(reqIDKey{}).(string)
-			slog.Info("permintaan",
+			attrs := []any{
 				"request_id", id,
 				"method", r.Method,
+				"route", normalizeRoute(route),
 				"path", r.URL.Path,
-				"status", sw.status,
+				"status", status,
 				"duration_ms", time.Since(start).Milliseconds(),
-				"client_id", info.ClientID,
-				"user_sub_hash", info.SubHash,
-			)
+				"bytes_out", sw.bytes,
+			}
+			if info.ClientID != "" {
+				attrs = append(attrs, "client_id", info.ClientID)
+			}
+			if info.SubHash != "" {
+				attrs = append(attrs, "user_sub_hash", info.SubHash)
+			}
+			slog.Log(ctx, logLevel(status), "request", attrs...)
 		})
 	}
 }

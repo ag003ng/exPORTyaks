@@ -41,7 +41,7 @@ func New(ctx context.Context, cfg config.Config, db *store.DB) (http.Handler, er
 	keyLim := httpx.NewLimiter(cfg.RateKeyPerMin, time.Minute)
 	userLim := httpx.NewLimiter(cfg.RateUserPerMin, time.Minute)
 
-	return httpx.Chain(mux,
+	return httpx.Chain(httpx.CaptureRoute(mux),
 		httpx.Recover(),
 		httpx.RequestID(),
 		httpx.AccessLog(),
